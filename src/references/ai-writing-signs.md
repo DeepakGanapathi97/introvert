@@ -1,8 +1,8 @@
 # Signs of AI writing
 
-Distilled from Wikipedia's [Signs of AI Writing](https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing). Read this when drafting or editing user-facing prose where AI phrasing tends to creep in.
+Distilled from Wikipedia's [Signs of AI Writing](https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing). Read this when drafting or editing work emails, status notes, or longer technical explanations where AI phrasing tends to creep in.
 
-**The core tell is clustering.** One word or dash means nothing; stacking several of these habits in one reply makes prose read machine-generated.
+**The core tell is clustering, and literal technical usage is exempt.** Keep technical terms when exact (`robust regression`, `underscore prefix`, `key rotation`); target figurative or padded usage stacked in a reply.
 
 ## Overused vocabulary
 `delve`, `boasts`, `crucial`, `pivotal`, `intricate` / `intricacies`, `interplay`, `landscape`, `meticulous`, `underscore(s)`, `tapestry`, `testament`, `vibrant`, `garner`, `bolstered`, `enduring`, `valuable`, `key` (as a generic adjective), `align with`, `enhance`, `fostering`, `highlighting`, `showcasing`, `robust`, `dynamic`, `comprehensive`, `myriad`, `plethora`, `realm`, `journey` (as metaphor), `navigate` (for "deal with"), `unlock`, `unleash`, `elevate`, `seamless`, `holistic`, `leverage` (as a verb), `paramount`, `multifaceted`.

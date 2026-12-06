@@ -1,8 +1,8 @@
 {
   "name": "introvert",
-  "version": "2.0.0",
-  "summary": "Always-on token-efficient agent skill that compresses replies dynamically without breaking grammar, strips AI tells, and adapts to your natural voice.",
-  "description": "Always-on concise response and human-voice skill. Cuts output tokens dynamically while keeping every sentence complete and grammatical, removes AI writing tells (delve, crucial, testament, not-just-but-also, em-dash chains), cleans up voice-dictated prompts, and passively matches the user's natural vocabulary, cadence, and dialect (including Indian English) from live inputs and a tiny local voice profile. Use on /introvert [standard|max|off], phrases like \"talk less\", \"be minimal\", \"fewer tokens\", \"write like me\", \"sound human\", or whenever drafting/rewriting user-facing prose (emails, Slack, bios, posts, dictation cleanup).",
+  "version": "2.1.0",
+  "summary": "Always-on agent skill for maximum grammatical compression, zero AI tells, and passive user voice matching.",
+  "description": "Always-on output-first skill for AI coding and work agents. Delivers answers, actions, and decisive facts in the fewest complete grammatical sentences without AI clichés, repairs broken grammar or dictation typos, and passively matches the user's natural vocabulary, contractions, and dialect via a tiny local profile. Use when always-on rules or /introvert are active, when the user asks to talk less, use fewer tokens, stop rambling, be minimal, enter introvert or quiet mode, clean up spoken dictation, or draft a short context-preserving work email or status note from session context. Do not use for creative writing, essays, marketing copy, or long-form blog posts.",
   "triggers": [
     "introvert mode",
     "quiet mode",
@@ -10,11 +10,7 @@
     "be minimal",
     "less words",
     "stop rambling",
-    "fewer tokens",
-    "write like me",
-    "in my voice",
-    "sound human",
-    "less like ChatGPT"
+    "fewer tokens"
   ],
   "offTriggers": [
     "/introvert off",
@@ -22,8 +18,6 @@
     "normal mode",
     "verbose mode"
   ],
-  "levels": ["standard", "max"],
-  "defaultLevel": "standard",
   "license": "MIT",
   "homepage": "https://github.com/DeepakGanapathi97/introvert"
 }

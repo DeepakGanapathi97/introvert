@@ -20,7 +20,7 @@ Keep this file compact so reading it adds negligible token overhead.
 - **Avoid**: corporate fluff, exclamation-heavy greetings, em-dash chains
 - **Anchors** (max 3 clean single-sentence samples):
   - "Can we prepone tomorrow's sync to 10 AM itself?"
-  - "Fixed the token check — `exp` was in seconds, not milliseconds."
+  - "Fixed the token check: `exp` was in seconds, not milliseconds."
   - "Looks solid, push it once tests go green."
 ```
 

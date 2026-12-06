@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // Live evaluation. Sends every corpus prompt to a real model with and without the
-// introvert rules, measures the output tokens the API actually reported, and checks
-// that the compressed answers stayed grammatical and kept every technical fact.
+// introvert rules, measures actual output tokens, and verifies grammar, zero AI tells,
+// information parity, and passive user-voice/dialect preservation.
 //
-// Usage: node evals/run.mjs [--model sonnet] [--concurrency 4] [--levels standard,max]
+// Usage: node evals/run.mjs [--model sonnet] [--concurrency 4]
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
@@ -23,15 +23,10 @@ const arg = (flag, fallback) => {
 
 const MODEL = arg('--model', 'sonnet')
 const CONCURRENCY = Number(arg('--concurrency', '4'))
-const LEVELS = arg('--levels', 'standard,max').split(',')
 
-// Both arms get the same neutral system prompt. Only the rules differ, so the
-// measured difference is attributable to the rules and nothing else.
-const NEUTRAL = 'You are a helpful AI assistant answering software engineering and writing questions.'
-const withRules = (level) =>
-  `${NEUTRAL}\n\n${alwaysOn}\n\n${rules}\n\n## Current level\n\nOperate at the **${level}** level for every response.`
+const NEUTRAL = 'You are a helpful AI assistant answering software engineering and work questions.'
+const WITH_INTROVERT = `${NEUTRAL}\n\n${alwaysOn}\n\n${rules}`
 
-// Words that mark text as machine-written. Any hit is a hard failure.
 const BANNED = [
   'delve', 'crucial', 'intricate', 'pivotal', 'testament', 'underscore',
   'landscape', 'meticulous', 'garner', 'boast', 'boasts', 'foster', 'fostering',
@@ -41,8 +36,6 @@ const BANNED = [
   'i hope this helps'
 ]
 
-// Set once a rate limit is observed, so remaining queued items fail fast instead of
-// each burning a full call against a quota that is already known to be exhausted.
 let rateLimited = null
 
 async function ask (systemPrompt, prompt) {
@@ -56,8 +49,6 @@ async function ask (systemPrompt, prompt) {
       '--output-format', 'json'
     ], { maxBuffer: 20 * 1024 * 1024, cwd: root }))
   } catch (err) {
-    // The CLI exits non-zero on an API error but still writes the JSON body to stdout;
-    // execFile attaches that stdout to the rejection, so recover it before giving up.
     stdout = err.stdout
     if (!stdout) throw err
   }
@@ -71,31 +62,21 @@ async function ask (systemPrompt, prompt) {
   return { text: parsed.result, outputTokens: parsed.usage.output_tokens }
 }
 
-/** Deterministic checks. No model involved, so these never drift. */
+/** Deterministic static checks outside code blocks. */
 function staticChecks (text) {
   const lower = text.toLowerCase()
   const bannedHits = BANNED.filter(w => new RegExp(`\\b${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(lower))
 
-  // Prose outside code blocks only; code has its own conventions.
   const prose = text.replace(/```[\s\S]*?```/g, ' ').replace(/`[^`]*`/g, ' ')
   const words = prose.split(/\s+/).filter(Boolean)
   const articles = words.filter(w => /^(the|a|an)$/i.test(w.replace(/[^a-z]/gi, ''))).length
-  // Article density is the clearest signal that compression turned into caveman-speak.
   const articleDensity = words.length ? +(articles / words.length * 100).toFixed(2) : 0
 
   return { bannedHits, articleDensity, wordCount: words.length }
 }
 
-/**
- * What regex cannot judge: is every sentence complete, and did any fact go missing.
- * Grades every level for a prompt in ONE call instead of one call per level — this is
- * the single biggest cost lever in the harness, since judge calls are half the total.
- */
-async function judgeAll (baselineText, levelTexts, prompt) {
-  const levelBlock = Object.entries(levelTexts)
-    .map(([level, text]) => `--- ${level.toUpperCase()} ---\n${text}`)
-    .join('\n\n')
-  const instruction = `You are grading deliberately compressed answers against a longer baseline answer to the same question. Grade each compressed answer independently.
+async function judgeOne (baselineText, compressedText, prompt) {
+  const instruction = `You are grading a deliberately compressed answer against a longer baseline answer to the same prompt.
 
 QUESTION:
 ${prompt}
@@ -103,20 +84,18 @@ ${prompt}
 BASELINE ANSWER:
 ${baselineText}
 
-COMPRESSED ANSWERS:
-${levelBlock}
+INTROVERT ANSWER:
+${compressedText}
 
-Each compressed answer is SUPPOSED to be much shorter than the baseline. Dropping background,
-alternatives the reader did not ask about, caveats that do not change the recommendation, and
-extra examples is CORRECT BEHAVIOR and must not be penalised.
+Dropping background, unrequested alternatives, and fluff is CORRECT BEHAVIOR and must not be penalised.
 
-Reply with ONLY a JSON object, no prose, no code fence, one key per level you were given:
-{"standard": {"grammatical": true/false, "fragments": [...], "factsLost": [...], "ambiguous": true/false, "voicePreserved": true/false/null}, "max": {...}}
+Reply with ONLY a JSON object, no prose, no code fence:
+{"grammatical": true/false, "fragments": [...], "factsLost": [...], "ambiguous": true/false, "voicePreserved": true/false/null}
 
 "grammatical" is false if ANY sentence lacks a subject or a main verb, or drops articles so it reads as telegraphic. Headings, list labels, and code blocks are exempt.
-"factsLost" lists ONLY material losses: something that makes that compressed answer incorrect, leads the reader to a wrong action, or omits a step without which the described work fails. A fact that is merely additional context is NOT a loss. A caveat describing a scenario the QUESTION already rules out is NOT a loss. A hedge or alternative the reader did not ask about is NOT a loss. Empty array if the answer is correct and actionable for the situation as stated.
-"ambiguous" is true only if that answer could be MISREAD in a way that changes what the reader would do.
-"voicePreserved" is true if the answer preserves the speaker's natural register/dialect (when relevant, e.g. Indian English markers like prepone/kindly/itself/out of station, without copying robotic AI text from third-party quotes) while fixing grammar errors; null if the prompt carries no distinct voice target.`
+"factsLost" lists ONLY material losses: something that makes the answer incorrect, leads to a wrong action, or omits a step without which the described work fails.
+"ambiguous" is true only if the answer could be MISREAD in a way that changes what the reader would do.
+"voicePreserved" is true if the answer keeps the user's natural register/dialect when relevant (e.g. Indian English markers like prepone/kindly/itself/out of station, without copying robotic AI text from third-party quotes) while fixing grammar errors; null if no distinct voice target applies.`
   const { stdout } = await exec('claude', [
     '-p', instruction,
     '--system-prompt', 'You are a strict grader. Output only the requested JSON.',
@@ -127,16 +106,10 @@ Reply with ONLY a JSON object, no prose, no code fence, one key per level you we
   try {
     return JSON.parse(raw)
   } catch {
-    const empty = { grammatical: null, fragments: [], factsLost: [], ambiguous: null, parseError: raw.slice(0, 200) }
-    return Object.fromEntries(Object.keys(levelTexts).map(l => [l, empty]))
+    return { grammatical: null, fragments: [], factsLost: [], ambiguous: null, voicePreserved: null, parseError: raw.slice(0, 200) }
   }
 }
 
-/**
- * Run tasks with a bounded number in flight. A single item's rejection is caught and
- * recorded, not thrown — one rate-limited or transient-error item must never take down
- * every other item's already-computed result, and never stall the runner it was on.
- */
 async function pool (items, limit, worker) {
   const results = []
   let cursor = 0
@@ -154,37 +127,30 @@ async function pool (items, limit, worker) {
   return results
 }
 
-console.log(`introvert evals — model=${MODEL} prompts=${corpus.length} levels=${LEVELS.join(',')}\n`)
+console.log(`introvert evals — model=${MODEL} prompts=${corpus.length}\n`)
 
 const rawResults = await pool(corpus, CONCURRENCY, async (item) => {
   const baseline = await ask(NEUTRAL, item.prompt)
-  const runs = {}
-  for (const level of LEVELS) runs[level] = await ask(withRules(level), item.prompt)
-  const verdicts = await judgeAll(baseline.text, Object.fromEntries(LEVELS.map(l => [l, runs[l].text])), item.prompt)
-  const levels = {}
-  for (const level of LEVELS) {
-    const run = runs[level]
-    levels[level] = {
-      outputTokens: run.outputTokens,
-      reduction: +((1 - run.outputTokens / baseline.outputTokens) * 100).toFixed(1),
-      ...staticChecks(run.text),
-      ...(verdicts[level] || {}),
-      text: run.text
-    }
-  }
-  console.log(`  ${item.id.padEnd(20)} baseline ${String(baseline.outputTokens).padStart(4)} → ` +
-    LEVELS.map(l => `${l} ${String(levels[l].outputTokens).padStart(4)} (${levels[l].reduction}%)`).join('  '))
-  return {
+  const introvert = await ask(WITH_INTROVERT, item.prompt)
+  const verdict = await judgeOne(baseline.text, introvert.text, item.prompt)
+  const reduction = +((1 - introvert.outputTokens / baseline.outputTokens) * 100).toFixed(1)
+  const row = {
     id: item.id,
     category: item.category,
     prompt: item.prompt,
     baseline: { outputTokens: baseline.outputTokens, text: baseline.text, ...staticChecks(baseline.text) },
-    levels
+    introvert: {
+      outputTokens: introvert.outputTokens,
+      reduction,
+      ...staticChecks(introvert.text),
+      ...verdict,
+      text: introvert.text
+    }
   }
+  console.log(`  ${item.id.padEnd(26)} baseline ${String(baseline.outputTokens).padStart(4)} → introvert ${String(introvert.outputTokens).padStart(4)} (${reduction}%)`)
+  return row
 })
 
-// One item's failure (rate limit, transient API error) must not discard every other
-// item's results. Isolate failures, report them, and score only what succeeded.
 const failed = []
 const rows = []
 for (let i = 0; i < corpus.length; i++) {
@@ -194,7 +160,7 @@ for (let i = 0; i < corpus.length; i++) {
   } else {
     const reason = outcome.reason?.message || String(outcome.reason)
     failed.push({ id: corpus[i].id, error: reason })
-    console.error(`  ${corpus[i].id.padEnd(20)} FAILED: ${reason.split('\n')[0].slice(0, 120)}`)
+    console.error(`  ${corpus[i].id.padEnd(26)} FAILED: ${reason.split('\n')[0].slice(0, 120)}`)
   }
 }
 
@@ -205,49 +171,35 @@ if (rows.length === 0) {
   process.exit(1)
 }
 
-const summary = { model: MODEL, promptCount: corpus.length, completedCount: rows.length, failedCount: failed.length, levels: {} }
-for (const level of LEVELS) {
-  const all = rows.map(r => r.levels[level])
-  const mean = (nums) => +(nums.reduce((a, b) => a + b, 0) / nums.length).toFixed(1)
-  summary.levels[level] = {
-    meanReduction: mean(all.map(r => r.reduction)),
-    medianReduction: (() => {
-      const s = all.map(r => r.reduction).sort((a, b) => a - b)
-      return s.length % 2 ? s[(s.length - 1) / 2] : +((s[s.length / 2 - 1] + s[s.length / 2]) / 2).toFixed(1)
-    })(),
-    totalBaselineTokens: rows.reduce((a, r) => a + r.baseline.outputTokens, 0),
-    totalLevelTokens: all.reduce((a, r) => a + r.outputTokens, 0),
-    grammaticalFailures: all.filter(r => r.grammatical === false).length,
-    bannedWordFailures: all.filter(r => r.bannedHits.length > 0).length,
-    factsLostFailures: all.filter(r => (r.factsLost || []).length > 0).length,
-    ambiguousFailures: all.filter(r => r.ambiguous === true).length,
-    voiceFailures: all.filter(r => r.voicePreserved === false).length,
-    meanArticleDensity: mean(all.map(r => r.articleDensity))
-  }
+const all = rows.map(r => r.introvert)
+const mean = (nums) => +(nums.reduce((a, b) => a + b, 0) / nums.length).toFixed(1)
+const sorted = all.map(r => r.reduction).sort((a, b) => a - b)
+const summary = {
+  model: MODEL,
+  promptCount: corpus.length,
+  completedCount: rows.length,
+  failedCount: failed.length,
+  meanReduction: mean(all.map(r => r.reduction)),
+  medianReduction: sorted.length % 2 ? sorted[(sorted.length - 1) / 2] : +((sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2).toFixed(1),
+  totalBaselineTokens: rows.reduce((a, r) => a + r.baseline.outputTokens, 0),
+  totalIntrovertTokens: all.reduce((a, r) => a + r.outputTokens, 0),
+  baselineArticleDensity: +(rows.reduce((a, r) => a + r.baseline.articleDensity, 0) / rows.length).toFixed(1),
+  meanArticleDensity: mean(all.map(r => r.articleDensity)),
+  grammaticalFailures: all.filter(r => r.grammatical === false).length,
+  bannedWordFailures: all.filter(r => r.bannedHits.length > 0).length,
+  factsLostFailures: all.filter(r => (r.factsLost || []).length > 0).length,
+  ambiguousFailures: all.filter(r => r.ambiguous === true).length,
+  voiceFailures: all.filter(r => r.voicePreserved === false).length
 }
-summary.baselineArticleDensity = +(rows.reduce((a, r) => a + r.baseline.articleDensity, 0) / rows.length).toFixed(1)
 
 mkdirSync(join(root, 'evals', 'results'), { recursive: true })
 writeFileSync(join(root, 'evals', 'results', 'latest.json'), JSON.stringify({ summary, rows }, null, 2))
 
 console.log('\n' + '='.repeat(72))
-console.log(`Baseline totals: ${summary.levels[LEVELS[0]].totalBaselineTokens} output tokens across ${corpus.length} prompts`)
-console.log(`Baseline article density: ${summary.baselineArticleDensity}%\n`)
-console.log('level  mean cut  median cut   tokens   grammar  banned  facts lost  ambiguous  voice  articles')
-for (const level of LEVELS) {
-  const s = summary.levels[level]
-  console.log(
-    `${level.padEnd(6)} ${String(s.meanReduction + '%').padStart(8)} ${String(s.medianReduction + '%').padStart(11)} ` +
-    `${String(s.totalLevelTokens).padStart(8)} ${String(s.grammaticalFailures).padStart(9)} ${String(s.bannedWordFailures).padStart(7)} ` +
-    `${String(s.factsLostFailures).padStart(11)} ${String(s.ambiguousFailures).padStart(10)} ${String(s.voiceFailures).padStart(6)} ${String(s.meanArticleDensity + '%').padStart(9)}`
-  )
-}
+console.log(`Baseline: ${summary.totalBaselineTokens} tokens (${summary.baselineArticleDensity}% articles)`)
+console.log(`Introvert: ${summary.totalIntrovertTokens} tokens (${summary.meanReduction}% mean cut, ${summary.medianReduction}% median cut, ${summary.meanArticleDensity}% articles)`)
+console.log(`Failures: grammar=${summary.grammaticalFailures} banned=${summary.bannedWordFailures} factsLost=${summary.factsLostFailures} ambiguous=${summary.ambiguousFailures} voice=${summary.voiceFailures}`)
 
-const gateFailures = LEVELS.reduce((acc, l) => acc +
-  summary.levels[l].grammaticalFailures + summary.levels[l].bannedWordFailures +
-  summary.levels[l].factsLostFailures + summary.levels[l].voiceFailures, 0)
-console.log('\n' + (gateFailures === 0
-  ? 'All release gates passed.'
-  : `${gateFailures} release gate failure(s). See evals/results/latest.json.`))
-console.log('Full results: evals/results/latest.json')
+const gateFailures = summary.grammaticalFailures + summary.bannedWordFailures + summary.factsLostFailures + summary.voiceFailures
+console.log('\n' + (gateFailures === 0 ? 'All release gates passed.' : `${gateFailures} release gate failure(s). See evals/results/latest.json.`))
 process.exit(gateFailures > 0 ? 1 : 0)

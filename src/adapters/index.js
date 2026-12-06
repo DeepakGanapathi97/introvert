@@ -5,7 +5,9 @@ import { join } from 'node:path'
 export const START_MARKER = '<!-- introvert:start -->'
 export const END_MARKER = '<!-- introvert:end -->'
 
-/** Wrap text into an indented YAML folded block scalar body (`key: >`). */
+const BARE_YAML_SCALAR = /^[a-zA-Z0-9._-]+$/
+
+/** Wrap text into an indented YAML folded block scalar body (`key: >-`). */
 function foldedBlock (text, width = 100, indent = '  ') {
   const words = text.trim().split(/\s+/)
   const lines = []
@@ -23,52 +25,90 @@ function foldedBlock (text, width = 100, indent = '  ') {
   return lines.join('\n')
 }
 
+function formatScalar (value) {
+  if (typeof value === 'boolean' || typeof value === 'number') return String(value)
+  if (typeof value === 'string' && BARE_YAML_SCALAR.test(value)) return value
+  return JSON.stringify(value)
+}
+
 /**
- * YAML frontmatter block. Long values use a folded block scalar (`key: >`)
- * without quote-escaping so skills.sh and cross-agent parsers read them cleanly.
+ * YAML frontmatter block supporting nested mappings (`metadata`), bare slug
+ * scalars, and `>-` folded multi-line strings (compatible with Claude, Codex,
+ * Cursor, Antigravity, and skills.sh).
  */
 function frontmatter (fields) {
-  const lines = Object.entries(fields).map(([k, v]) => {
+  const lines = []
+  for (const [k, v] of Object.entries(fields)) {
+    if (v && typeof v === 'object' && !Array.isArray(v)) {
+      lines.push(`${k}:`)
+      for (const [subK, subV] of Object.entries(v)) {
+        lines.push(`  ${subK}: ${JSON.stringify(subV)}`)
+      }
+      continue
+    }
     if (typeof v === 'string' && v.length > 80) {
-      return `${k}: >\n${foldedBlock(v)}`
+      lines.push(`${k}: >-\n${foldedBlock(v)}`)
+      continue
     }
-    if (typeof v === 'boolean' || typeof v === 'number') {
-      return `${k}: ${v}`
-    }
-    return `${k}: ${JSON.stringify(v)}`
-  })
+    lines.push(`${k}: ${formatScalar(v)}`)
+  }
   return `---\n${lines.join('\n')}\n---\n`
 }
 
-/** Canonical SKILL.md content shared by Claude Code, Cursor, Codex, and Antigravity. */
+/** Canonical SKILL.md shared across Claude Code, Cursor, Codex, Gemini CLI, and Antigravity. */
 export function skillFile (meta, rules) {
   return frontmatter({
     name: meta.name,
     description: meta.description,
-    license: meta.license
+    license: meta.license,
+    metadata: { version: meta.version }
   }) + `\n# introvert\n\n${rules}\n`
 }
 
-/** Slash command definition for agents supporting custom slash commands. */
-export function commandFile (meta, rules) {
+/** Claude Code slash command shim routing `$ARGUMENTS` cleanly without broken relative links. */
+export function commandFile (meta) {
   return frontmatter({
     name: meta.name,
-    description: `Control always-on introvert mode. Usage: /introvert [standard|max|off]. ${meta.summary}`
+    description: `Toggle always-on introvert compression. Usage: /introvert [off]. ${meta.summary}`
   }) +
     `\n# /introvert\n\n` +
-    `Control response compression and voice matching for the rest of this session.\n\n` +
-    `- \`/introvert\` or \`/introvert standard\` — active dynamic compression with user voice matching (default)\n` +
-    `- \`/introvert max\` — tightest grammatical floor\n` +
-    `- \`/introvert off\` — turn off compression for this session\n\n` +
-    `Rules:\n\n${rules}\n`
+    `Input argument: \`$ARGUMENTS\`\n\n` +
+    `- If \`$ARGUMENTS\` is \`off\`, suspend introvert compression for the rest of this session and reply \`Introvert mode off.\`\n` +
+    `- Otherwise, apply the \`introvert\` skill at maximum grammatical compression for the rest of this session. If no task was provided alongside \`/introvert\`, reply \`Introvert mode on.\`\n`
 }
 
-/** Cursor always-apply `.mdc` rule wrapper. */
-export function cursorRuleFile (alwaysOn) {
+/** Codex prompt file (avoids Claude-specific `$ARGUMENTS` syntax). */
+export function codexPromptFile (meta) {
   return frontmatter({
-    description: 'Always-on dynamic response compression, zero AI tells, and passive user voice matching.',
-    alwaysApply: true
-  }) + `\n${alwaysOn.trim()}\n`
+    name: meta.name,
+    description: `Toggle always-on introvert compression. ${meta.summary}`
+  }) +
+    `\n# /prompts:introvert\n\n` +
+    `Control introvert compression for this session:\n\n` +
+    `- If the user asks to turn it off (e.g. \`off\`), suspend compression and reply \`Introvert mode off.\`\n` +
+    `- Otherwise, enable maximum grammatical compression via the \`introvert\` skill and reply \`Introvert mode on.\` if no task follows.\n`
+}
+
+/** Gemini CLI custom command TOML definition. */
+export function geminiCommandFile (meta) {
+  const prompt = [
+    'If {{args}} equals "off", suspend introvert compression for this session and reply "Introvert mode off.".',
+    'Otherwise keep maximum grammatical compression active using the introvert skill and reply "Introvert mode on." if {{args}} is empty.'
+  ].join(' ')
+  return `description = ${JSON.stringify(meta.summary)}\nprompt = ${JSON.stringify(prompt)}\n`
+}
+
+/** Project-scoped Cursor `.mdc` rule with concise single-line frontmatter. */
+export function cursorRuleFile (alwaysOn) {
+  return [
+    '---',
+    'description: Always-on maximum grammatical compression and passive voice matching.',
+    'alwaysApply: true',
+    '---',
+    '',
+    alwaysOn.trim(),
+    ''
+  ].join('\n')
 }
 
 /** Load reference markdown files from `src/references`. */
@@ -87,12 +127,23 @@ export function loadReferences (srcDir) {
 /** Build `[SKILL.md, references/*.md]` outputs under a target skill directory. */
 function skillBundle (skillDir, meta, rules, references) {
   return [
-    { path: join(skillDir, 'SKILL.md'), content: skillFile(meta, rules) },
+    { path: join(skillDir, 'SKILL.md'), content: skillFile(meta, rules), pruneRoot: skillDir },
     ...references.map(ref => ({
       path: join(skillDir, 'references', ref.name),
-      content: ref.content
+      content: ref.content,
+      pruneRoot: skillDir
     }))
   ]
+}
+
+function countOccurrences (str, needle) {
+  let count = 0
+  let pos = 0
+  while ((pos = str.indexOf(needle, pos)) !== -1) {
+    count++
+    pos += needle.length
+  }
+  return count
 }
 
 /** Insert or replace the delimited always-on block inside a shared markdown file. */
@@ -100,9 +151,18 @@ export function upsertMarkedBlock (existing, alwaysOn) {
   const block = `${START_MARKER}\n${alwaysOn.trim()}\n${END_MARKER}`
   if (!existing || !existing.trim()) return `${block}\n`
 
+  const startCount = countOccurrences(existing, START_MARKER)
+  const endCount = countOccurrences(existing, END_MARKER)
+  if (startCount !== endCount) {
+    throw new Error('Mismatched introvert markers in existing file; fix or remove orphan markers first.')
+  }
+
   const startIdx = existing.indexOf(START_MARKER)
   const endIdx = existing.indexOf(END_MARKER)
-  if (startIdx !== -1 && endIdx !== -1 && endIdx > startIdx) {
+  if (startIdx !== -1 && endIdx !== -1) {
+    if (endIdx < startIdx) {
+      throw new Error('Inverted introvert markers in existing file; fix markers first.')
+    }
     const before = existing.slice(0, startIdx).replace(/\s+$/, '')
     const after = existing.slice(endIdx + END_MARKER.length).replace(/^\s+/, '')
     return [before, block, after].filter(Boolean).join('\n\n') + '\n'
@@ -114,9 +174,18 @@ export function upsertMarkedBlock (existing, alwaysOn) {
 /** Remove the delimited always-on block while preserving all user-authored content. */
 export function removeMarkedBlock (existing) {
   if (!existing) return ''
+  const startCount = countOccurrences(existing, START_MARKER)
+  const endCount = countOccurrences(existing, END_MARKER)
+  if (startCount === 0 && endCount === 0) return existing
+  if (startCount !== endCount) {
+    throw new Error('Mismatched introvert markers in existing file; refusing to guess deletion bounds.')
+  }
+
   const startIdx = existing.indexOf(START_MARKER)
   const endIdx = existing.indexOf(END_MARKER)
-  if (startIdx === -1 || endIdx === -1 || endIdx < startIdx) return existing
+  if (endIdx < startIdx) {
+    throw new Error('Inverted introvert markers in existing file; refusing to guess deletion bounds.')
+  }
 
   const before = existing.slice(0, startIdx).replace(/\s+$/, '')
   const after = existing.slice(endIdx + END_MARKER.length).replace(/^\s+/, '')
@@ -124,33 +193,64 @@ export function removeMarkedBlock (existing) {
   return combined ? `${combined}\n` : ''
 }
 
-/** Create adapter specs anchored to `home` (defaults to `os.homedir()`). */
-export function createAdapters (home = homedir()) {
+/** Create adapter specs anchored to `home` (defaults to `os.homedir()`) and optional `cwd`. */
+export function createAdapters (home = homedir(), cwd = process.cwd()) {
+  const cursorHookScript = join(home, '.cursor', 'skills', 'introvert', 'hooks', 'session-start.js')
+  const cursorHookCommand = `node "${cursorHookScript}" --cursor`
+
   return [
     {
       id: 'claude-code',
       label: 'Claude Code',
       detect: [join(home, '.claude')],
       legacyPaths: [join(home, '.claude', 'skills', 'write-like-me')],
+      managedSkillDirs: [join(home, '.claude', 'skills', 'introvert')],
       files: ({ meta, rules, alwaysOn, references, includeAlwaysOn = true }) => [
         ...(includeAlwaysOn
           ? [{ path: join(home, '.claude', 'CLAUDE.md'), kind: 'marked-block', content: alwaysOn }]
           : []),
         ...skillBundle(join(home, '.claude', 'skills', 'introvert'), meta, rules, references),
-        { path: join(home, '.claude', 'commands', 'introvert.md'), content: commandFile(meta, rules) }
+        { path: join(home, '.claude', 'commands', 'introvert.md'), content: commandFile(meta) }
       ]
     },
     {
       id: 'cursor',
       label: 'Cursor',
       detect: [join(home, '.cursor')],
-      legacyPaths: [join(home, '.cursor', 'skills', 'write-like-me')],
-      files: ({ meta, rules, alwaysOn, references, includeAlwaysOn = true }) => [
-        ...(includeAlwaysOn
-          ? [{ path: join(home, '.cursor', 'rules', 'introvert.mdc'), content: cursorRuleFile(alwaysOn) }]
-          : []),
-        ...skillBundle(join(home, '.cursor', 'skills', 'introvert'), meta, rules, references)
-      ]
+      legacyPaths: [
+        join(home, '.cursor', 'skills', 'write-like-me'),
+        // Pre-v2.1 wrote global rules to ~/.cursor/rules/introvert.mdc (Cursor reads .mdc per project).
+        join(home, '.cursor', 'rules', 'introvert.mdc')
+      ],
+      managedSkillDirs: [join(home, '.cursor', 'skills', 'introvert')],
+      files: ({ meta, rules, alwaysOn, references, sessionStartHook, includeAlwaysOn = true, project = false }) => {
+        const cursorSkillDir = join(home, '.cursor', 'skills', 'introvert')
+        return [
+          ...(includeAlwaysOn
+            ? [
+                {
+                  path: join(home, '.cursor', 'hooks.json'),
+                  kind: 'cursor-hook',
+                  command: cursorHookCommand
+                },
+                ...(project
+                  ? [{ path: join(cwd, '.cursor', 'rules', 'introvert.mdc'), content: cursorRuleFile(alwaysOn) }]
+                  : [])
+              ]
+            : []),
+          ...skillBundle(cursorSkillDir, meta, rules, references),
+          {
+            path: join(cursorSkillDir, 'hooks', 'session-start.js'),
+            content: sessionStartHook,
+            pruneRoot: cursorSkillDir
+          },
+          {
+            path: join(cursorSkillDir, 'hooks', 'always-on.md'),
+            content: `${alwaysOn.trim()}\n`,
+            pruneRoot: cursorSkillDir
+          }
+        ]
+      }
     },
     {
       id: 'codex',
@@ -158,15 +258,15 @@ export function createAdapters (home = homedir()) {
       detect: [join(home, '.codex')],
       legacyPaths: [
         join(home, '.agents', 'skills', 'write-like-me'),
-        // Pre-v2 introvert installed to ~/.codex/skills/introvert; Codex scans ~/.agents/skills.
         join(home, '.codex', 'skills', 'introvert')
       ],
+      managedSkillDirs: [join(home, '.agents', 'skills', 'introvert')],
       files: ({ meta, rules, alwaysOn, references, includeAlwaysOn = true }) => [
         ...(includeAlwaysOn
           ? [{ path: join(home, '.codex', 'AGENTS.md'), kind: 'marked-block', content: alwaysOn }]
           : []),
         ...skillBundle(join(home, '.agents', 'skills', 'introvert'), meta, rules, references),
-        { path: join(home, '.codex', 'prompts', 'introvert.md'), content: commandFile(meta, rules) }
+        { path: join(home, '.codex', 'prompts', 'introvert.md'), content: codexPromptFile(meta) }
       ]
     },
     {
@@ -176,13 +276,20 @@ export function createAdapters (home = homedir()) {
       legacyPaths: [
         join(home, '.gemini', 'extensions', 'write-like-me'),
         join(home, '.gemini', 'config', 'skills', 'write-like-me'),
-        // Superseded by ~/.gemini/config/plugins/introvert so skills are not duplicated.
-        join(home, '.gemini', 'config', 'skills', 'introvert')
+        join(home, '.gemini', 'config', 'skills', 'introvert'),
+        // Pre-v2.1 duplicated alwaysOn in INTROVERT.md and plugin rules/AGENTS.md alongside GEMINI.md.
+        join(home, '.gemini', 'extensions', 'introvert', 'INTROVERT.md'),
+        join(home, '.gemini', 'extensions', 'introvert', 'references'),
+        join(home, '.gemini', 'config', 'plugins', 'introvert', 'rules')
+      ],
+      managedSkillDirs: [
+        join(home, '.gemini', 'extensions', 'introvert', 'skills', 'introvert'),
+        join(home, '.gemini', 'config', 'plugins', 'introvert', 'skills', 'introvert')
       ],
       files: ({ meta, rules, alwaysOn, references, includeAlwaysOn = true }) => {
         const extDir = join(home, '.gemini', 'extensions', 'introvert')
         const agyPluginDir = join(home, '.gemini', 'config', 'plugins', 'introvert')
-        const files = [
+        return [
           ...(includeAlwaysOn
             ? [{ path: join(home, '.gemini', 'GEMINI.md'), kind: 'marked-block', content: alwaysOn }]
             : []),
@@ -191,18 +298,19 @@ export function createAdapters (home = homedir()) {
             content: JSON.stringify({
               name: meta.name,
               version: meta.version,
-              description: meta.summary,
-              contextFileName: 'INTROVERT.md'
-            }, null, 2) + '\n'
+              description: meta.summary
+            }, null, 2) + '\n',
+            pruneRoot: extDir
           },
-          {
-            path: join(extDir, 'INTROVERT.md'),
-            content: `${alwaysOn.trim()}\n\nFor prose drafts, voice-profile updates, and dialect guides, read \`references/\`.\n`
-          },
-          ...references.map(ref => ({
-            path: join(extDir, 'references', ref.name),
-            content: ref.content
+          ...skillBundle(join(extDir, 'skills', 'introvert'), meta, rules, references).map(f => ({
+            ...f,
+            pruneRoot: extDir
           })),
+          {
+            path: join(extDir, 'commands', 'introvert.toml'),
+            content: geminiCommandFile(meta),
+            pruneRoot: extDir
+          },
           {
             path: join(agyPluginDir, 'plugin.json'),
             content: JSON.stringify({
@@ -212,14 +320,14 @@ export function createAdapters (home = homedir()) {
               author: { name: 'Deepak Ganapathi', url: 'https://github.com/DeepakGanapathi97' },
               homepage: meta.homepage,
               license: meta.license
-            }, null, 2) + '\n'
+            }, null, 2) + '\n',
+            pruneRoot: agyPluginDir
           },
-          ...(includeAlwaysOn
-            ? [{ path: join(agyPluginDir, 'rules', 'AGENTS.md'), content: `${alwaysOn.trim()}\n` }]
-            : []),
-          ...skillBundle(join(agyPluginDir, 'skills', 'introvert'), meta, rules, references)
+          ...skillBundle(join(agyPluginDir, 'skills', 'introvert'), meta, rules, references).map(f => ({
+            ...f,
+            pruneRoot: agyPluginDir
+          }))
         ]
-        return files
       }
     }
   ]

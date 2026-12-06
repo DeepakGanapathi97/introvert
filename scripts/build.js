@@ -18,7 +18,7 @@ const artifacts = [
     path: join(root, 'skills', 'introvert', 'references', ref.name),
     content: ref.content
   })),
-  { path: join(root, 'commands', 'introvert.md'), content: commandFile(meta, rules) },
+  { path: join(root, 'commands', 'introvert.md'), content: commandFile(meta) },
   {
     path: join(root, '.claude-plugin', 'plugin.json'),
     content: JSON.stringify({
@@ -28,6 +28,9 @@ const artifacts = [
       author: { name: 'Deepak Ganapathi', url: 'https://github.com/DeepakGanapathi97' },
       homepage: meta.homepage,
       license: meta.license,
+      skills: ['./skills/'],
+      commands: ['./commands/'],
+      hooks: ['./hooks/hooks.json'],
       keywords: ['tokens', 'concise', 'efficiency', 'voice', 'writing', 'style']
     }, null, 2) + '\n'
   }

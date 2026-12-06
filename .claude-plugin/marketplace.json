@@ -1,0 +1,17 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "introvert",
+  "description": "Always-on output-first compression, zero AI tells, and passive user voice matching.",
+  "owner": {
+    "name": "Deepak Ganapathi",
+    "url": "https://github.com/DeepakGanapathi97"
+  },
+  "plugins": [
+    {
+      "name": "introvert",
+      "description": "Always-on agent skill for maximum grammatical compression, zero AI tells, and passive user voice matching.",
+      "source": "./",
+      "category": "productivity"
+    }
+  ]
+}

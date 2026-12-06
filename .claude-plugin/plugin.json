@@ -1,13 +1,22 @@
 {
   "name": "introvert",
-  "version": "2.0.0",
-  "description": "Always-on token-efficient agent skill that compresses replies dynamically without breaking grammar, strips AI tells, and adapts to your natural voice.",
+  "version": "2.1.0",
+  "description": "Always-on agent skill for maximum grammatical compression, zero AI tells, and passive user voice matching.",
   "author": {
     "name": "Deepak Ganapathi",
     "url": "https://github.com/DeepakGanapathi97"
   },
   "homepage": "https://github.com/DeepakGanapathi97/introvert",
   "license": "MIT",
+  "skills": [
+    "./skills/"
+  ],
+  "commands": [
+    "./commands/"
+  ],
+  "hooks": [
+    "./hooks/hooks.json"
+  ],
   "keywords": [
     "tokens",
     "concise",
