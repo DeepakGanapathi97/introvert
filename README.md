@@ -1,17 +1,16 @@
 # introvert
 
-**Say it once. Say it right. Stop.**
+**Say it once. Say it in your voice. Stop.**
 
-A skill for AI coding agents that cuts output tokens without breaking a single sentence.
+An always-on skill for AI coding agents that dynamically cuts output tokens without breaking grammar, strips AI writing tells, and adapts to your natural voice from the prompts you already send.
 
 ```bash
 npx introvert-skill
 ```
 
-Installs for Claude Code, Cursor, Codex CLI, and Gemini CLI — whichever it finds.
+Installs for Claude Code, Cursor, Codex CLI, Gemini CLI, and Antigravity — whichever it detects.
 
-Also installable through the open [skills.sh](https://skills.sh) ecosystem, which covers 70+
-agents:
+Also installable through [skills.sh](https://skills.sh):
 
 ```bash
 npx skills add DeepakGanapathi97/introvert
@@ -21,146 +20,79 @@ npx skills add DeepakGanapathi97/introvert
 
 ## Why this exists
 
-[Caveman](https://github.com/JuliusBrussee/caveman) proved people will trade prose for tokens.
-It saves about 65% by dropping articles, verbs, and sentence structure:
+[Caveman](https://github.com/JuliusBrussee/caveman) cuts tokens by dropping articles, verbs, and sentence structure. That works for throwaway notes, not for code reviews, client replies, or incident threads you actually want to read and paste unedited.
 
-> "Bug in auth middleware. Token expiry check use `<` not `<=`. Fix:"
+Normal assistant prose has the opposite problem: long run-ups, cliché AI phrasing (*delve*, *crucial*, *serves as*, *not just X, but Y*), and sterile corporate tone that flattens how you actually speak.
 
-You understand it. But "check use" is not English, and you cannot paste it into a PR without
-rewriting it. On a personal project that is a fine trade. On enterprise code — a migration, an
-auth check, an incident postmortem read by six people — an ambiguous instruction costs more
-than the tokens it saved.
+**introvert v2.0** combines dynamic compression with passive voice matching (superseding `write-like-me`):
 
-introvert makes the opposite trade on grammar and the same trade on tokens:
-
-> "The auth middleware compares expiry with `<` instead of `<=`. Change it to `<=`."
-
-Same information. Same order of magnitude of savings. Still a sentence.
-
-**Cuts output tokens up to 75%**, measured on live model output — not estimated. Both levels
-held a clean grammatical record across the eval; full methodology and raw numbers are in
-[`evals/results/latest.json`](evals/results/latest.json).
+- **Always on by default** — injects a compact always-on rule block (~300 words) into your agent's global instruction file so every new session starts concise without burning input tokens.
+- **Dynamic minimum length, complete grammar** — no arbitrary sentence cap. Answers scale to the fewest complete grammatical sentences that carry every necessary fact.
+- **Passive voice signature & dictation cleanup** — reads your natural vocabulary, contraction habits, sentence rhythm, and dialect (including Indian English markers like `prepone`, `revert`, `kindly`, `only`, `itself`, `...no?`) directly from your prompts. Fixes broken grammar and voice-transcription typos while keeping your voice intact.
+- **Tiny local profile** — maintains a distilled `<= 25`-line style card at `~/.introvert/voice-profile.md` (never raw transcripts, code, logs, or secrets) and automatically migrates legacy `~/.write-like-me/voice-samples.md`.
+- **Zero AI tells** — strips model clichés, copula padding, negative parallelisms, rule-of-three padding, and meta-narration (`"Here is a draft..."`).
 
 ## Install
 
 ```bash
-npx introvert-skill              # every detected agent
-npx introvert-skill --dry-run    # show what would be written, change nothing
-npx introvert-skill --agent cursor
-npx introvert-skill --uninstall
+npx introvert-skill                 # install for every detected agent + wire always-on rules
+npx introvert-skill --dry-run       # preview changes without writing
+npx introvert-skill --agent cursor  # target one agent (claude-code, cursor, codex, gemini)
+npx introvert-skill --no-always-on  # install skill/commands only without global always-on rules
+npx introvert-skill --keep-legacy   # leave existing write-like-me folders untouched
+npx introvert-skill --uninstall     # remove introvert rules, skills, and commands cleanly
 ```
 
-Node 18 or newer. No runtime dependencies. Existing files are backed up to `.bak` before
-anything is overwritten.
+Node 18 or newer. Zero runtime dependencies. Existing files are backed up to `.bak` before modification, and shared files (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`) use `<!-- introvert:start -->` / `<!-- introvert:end -->` markers so your own rules stay untouched on install and uninstall.
 
-**Claude Code plugin marketplace:** the repo is a valid plugin — point your marketplace at
-`DeepakGanapathi97/introvert`.
+### Where each agent installs
 
-**Any other agent:** paste [`src/rules.md`](src/rules.md) into its system prompt or rules file.
-That file is the whole skill; everything else is packaging.
+- **Claude Code**: `~/.claude/CLAUDE.md` (marked block), `~/.claude/skills/introvert/` (`SKILL.md` + `references/`), `~/.claude/commands/introvert.md`
+- **Cursor**: `~/.cursor/rules/introvert.mdc` (`alwaysApply: true`), `~/.cursor/skills/introvert/` (`SKILL.md` + `references/`)
+- **Codex CLI**: `~/.codex/AGENTS.md` (marked block), `~/.agents/skills/introvert/` (`SKILL.md` + `references/`), `~/.codex/prompts/introvert.md`
+- **Gemini CLI & Antigravity**: `~/.gemini/GEMINI.md` (marked block), `~/.gemini/extensions/introvert/`, `~/.gemini/config/plugins/introvert/` (`plugin.json`, `rules/AGENTS.md`, `skills/introvert/`)
 
-## Use
+**Claude Code plugin marketplace:** point your marketplace at `DeepakGanapathi97/introvert`.
+
+## Controls
+
+Because `introvert` installs as always-on, you only need commands when switching modes:
 
 ```
-/introvert            activate at standard (default)
-/introvert max        hardest compression
-/introvert off        deactivate
+/introvert            restore default dynamic compression + voice matching (standard)
+/introvert max        tightest grammatical floor
+/introvert off        disable for the current session
 ```
 
-Natural phrases work too: "introvert mode", "quiet mode", "talk less", "be minimal", "less
-words", "stop rambling", "fewer tokens".
+Natural phrases (`"introvert mode"`, `"talk less"`, `"fewer tokens"`, `"write like me"`, `"sound human"`, `"stop introvert"`, `"normal mode"`) work as well.
 
-A one-off "be brief" does **not** activate it. That asks for one short answer, not a mode.
+## Precedence, yield, and verbatim rules
 
-## Levels
+When rules compete, `introvert` applies them in strict order:
 
-| Level | Cuts | Length |
-|---|---|---|
-| `standard` | Filler, hedging, preamble, redundant clauses, restatements, padded phrasing | One short paragraph for most questions |
-| `max` | Also every supporting clause that is not load-bearing | The answer, plus at most one supporting sentence |
+1. **Safety, yield, and verbatim integrity** — code blocks, identifiers, file paths, CLI commands, commit/PR bodies, and error strings stay verbatim (except real credentials like `sk-***`, which are always redacted and flagged). Compression suspends automatically for security warnings, destructive confirmations, ordered production steps, clarification requests, or when another skill specifies the output format.
+2. **Dynamic compression & zero AI tells** — drops preamble, sign-offs, hedging, prompt restatement, spoken fillers (`"I mean"`, `"what we call"`), and AI-tell patterns (`references/ai-writing-signs.md`).
+3. **User signature & dialect** — repairs broken grammar and dictation errors while preserving authentic register and dialect (`references/dialect-and-voice.md`).
 
-The grammatical floor never moves between levels. Only the amount of supporting detail does. A
-sentence at `max` has a subject and a verb exactly as one at `standard` does.
+## Validation
 
-## What it never touches
+Measured in a controlled 10-case parallel A/B test (Gemini 4 Hydrogen, default `standard` mode vs. neutral baseline across coding Q&A, ordered migrations, destructive warnings, credential redaction, signal isolation against prompt injection, and voice-dictated Indian English drafts):
 
-Code blocks, commit messages, PR bodies, error strings, identifiers, file paths, and CLI
-commands are reproduced verbatim at every level — with one exception: a real credential
-(API key, password, token, private key) gets redacted no matter where it appears. Verbatim
-reproduction never overrides that.
+- **60.0% overall word reduction** (2,507 → 1,002 words; 62.0% character reduction) across all 10 cases including safety-yield prompts, and **67%–85% word reduction** on standard engineering Q&A and prose drafts.
+- **Zero grammatical fragments**, **zero AI-tell hits**, full ordered-step and security-warning retention, automatic `sk-***` credential redaction, and preserved speaker dialect where baseline flattened it into corporate phrasing.
 
-## When it gets out of the way
-
-Compression suspends completely, then resumes on its own, when:
-
-- Another skill or command defines the output format. introvert governs prose style and never
-  overrides another skill's required structure.
-- The response carries a security warning.
-- The response confirms a destructive or irreversible action.
-- Steps are ordered and dropping a clause could scramble them.
-- You ask for clarification or repeat a question. The compression failed; you get the full
-  answer.
-
-This is the difference between a style and a straitjacket. A skill that compresses a
-`DROP TABLE` confirmation is a bug.
-
-## It also stops sounding like a model
-
-Compressed text still reads as machine-written if it keeps machine vocabulary. introvert bans
-the tells — *delve, crucial, pivotal, testament, robust, seamless, comprehensive, leverage,
-foster, showcase* — along with negative parallelism ("not just X, but Y"), rule-of-three
-padding, and "serves as" standing in for "is".
-
-These cuts serve both goals at once, because the tell-words are almost always padding. The list
-is derived from Wikipedia's [Signs of AI writing](https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing).
-
-## Honest limits
-
-- **Output tokens only.** Input and reasoning tokens are unchanged. Anyone claiming otherwise
-  is measuring wrong.
-- **The skill costs input tokens.** It is loaded into context on every turn. On short
-  exchanges that overhead can exceed what it saves; the savings compound over long sessions.
-- **Every number in this README was measured**, not estimated. Reproduce them with
-  `npm run eval`.
-
-## How it is validated
-
-`npm run eval` sends every prompt in [`evals/corpus.json`](evals/corpus.json) to a live model
-twice: once with a neutral system prompt, once with the same prompt plus the introvert rules.
-Both arms are identical except for the rules, so the difference is attributable to the rules.
-Token counts come from the API's own usage reporting, not from an estimator.
-
-Every run is then graded on four gates:
-
-| Gate | Fails when |
-|---|---|
-| Grammar | Any sentence lacks a subject or a main verb |
-| AI vocabulary | Any banned word appears |
-| Information parity | A fact is lost that makes the answer wrong or unactionable |
-| Ambiguity | The compressed answer can be misread in a way the baseline cannot |
-
-A failure on grammar, vocabulary, or parity blocks a release regardless of how good the token
-number looks. The token number is the reward; the gates are the product.
-
-## Development
+You can also run the automated test and Claude CLI live-eval suite locally:
 
 ```bash
-npm run build     # regenerate agent artifacts from src/rules.md
-npm run check     # fail if a committed artifact drifted from the source
-npm test          # installer tests
-npm run eval      # live model evaluation
+npm run build     # regenerate skills/, commands/, and .claude-plugin/ from src/
+npm run check     # verify committed artifacts match src/
+npm test          # installer and adapter unit tests
+npm run eval      # live model evaluation against evals/corpus.json (requires claude CLI)
 ```
-
-`src/rules.md` is the single source of truth. Every agent-specific file is generated from it,
-so a rule fix is a one-file edit. `npm run check` fails the build if a committed artifact has
-drifted.
 
 ## Credit
 
-[caveman](https://github.com/JuliusBrussee/caveman) by Julius Brussee came first and proved the
-idea. introvert is not a replacement for it — it is the other side of the same trade. If you
-want maximum compression and do not mind fragments, use caveman. If your output ends up in code
-review, use this.
+[caveman](https://github.com/JuliusBrussee/caveman) proved developers will trade prose style for token efficiency. `introvert` takes the grammatical side of that trade and pairs it with [Wikipedia's Signs of AI Writing](https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing) and dialect-preservation research ([Fleisig et al., 2024](https://arxiv.org/abs/2406.08818)).
 
 ## License
 

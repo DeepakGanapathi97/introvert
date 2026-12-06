@@ -1,8 +1,8 @@
 {
   "name": "introvert",
-  "version": "1.0.6",
-  "summary": "Cuts output tokens up to 75%, measured on live model output, while every sentence stays complete and grammatical.",
-  "description": "Cuts output tokens up to 75% depending on level (standard/max), measured on live model output rather than estimated. Every sentence stays complete and grammatical at every level — never fragments like caveman-style compression. Use when the user says \"introvert mode\", \"quiet mode\", \"talk less\", \"be minimal\", \"less words\", \"stop rambling\", \"fewer tokens\", or invokes /introvert. A one-off \"be brief\" is not a trigger.",
+  "version": "2.0.0",
+  "summary": "Always-on token-efficient agent skill that compresses replies dynamically without breaking grammar, strips AI tells, and adapts to your natural voice.",
+  "description": "Always-on concise response and human-voice skill. Cuts output tokens dynamically while keeping every sentence complete and grammatical, removes AI writing tells (delve, crucial, testament, not-just-but-also, em-dash chains), cleans up voice-dictated prompts, and passively matches the user's natural vocabulary, cadence, and dialect (including Indian English) from live inputs and a tiny local voice profile. Use on /introvert [standard|max|off], phrases like \"talk less\", \"be minimal\", \"fewer tokens\", \"write like me\", \"sound human\", or whenever drafting/rewriting user-facing prose (emails, Slack, bios, posts, dictation cleanup).",
   "triggers": [
     "introvert mode",
     "quiet mode",
@@ -10,7 +10,11 @@
     "be minimal",
     "less words",
     "stop rambling",
-    "fewer tokens"
+    "fewer tokens",
+    "write like me",
+    "in my voice",
+    "sound human",
+    "less like ChatGPT"
   ],
   "offTriggers": [
     "/introvert off",

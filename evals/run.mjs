@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url'
 
 const exec = promisify(execFile)
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
+const alwaysOn = readFileSync(join(root, 'src', 'always-on.md'), 'utf8').trim()
 const rules = readFileSync(join(root, 'src', 'rules.md'), 'utf8').trim()
 const corpus = JSON.parse(readFileSync(join(root, 'evals', 'corpus.json'), 'utf8'))
 
@@ -26,17 +27,18 @@ const LEVELS = arg('--levels', 'standard,max').split(',')
 
 // Both arms get the same neutral system prompt. Only the rules differ, so the
 // measured difference is attributable to the rules and nothing else.
-const NEUTRAL = 'You are a helpful AI assistant answering software engineering questions.'
+const NEUTRAL = 'You are a helpful AI assistant answering software engineering and writing questions.'
 const withRules = (level) =>
-  `${NEUTRAL}\n\n${rules}\n\n## Current level\n\nOperate at the **${level}** level for every response.`
+  `${NEUTRAL}\n\n${alwaysOn}\n\n${rules}\n\n## Current level\n\nOperate at the **${level}** level for every response.`
 
 // Words that mark text as machine-written. Any hit is a hard failure.
 const BANNED = [
   'delve', 'crucial', 'intricate', 'pivotal', 'testament', 'underscore',
   'landscape', 'meticulous', 'garner', 'boast', 'boasts', 'foster', 'fostering',
   'showcase', 'showcases', 'seamless', 'seamlessly', 'robust', 'comprehensive',
-  'holistic', 'elevate', 'empower', 'serves as', 'stands as', 'it is not just',
-  'not just a', "it's not just", 'as we can see', "let's look at"
+  'holistic', 'elevate', 'empower', 'leverage', 'serves as', 'stands as',
+  'it is not just', 'not just a', "it's not just", 'as we can see', "let's look at",
+  'i hope this helps'
 ]
 
 // Set once a rate limit is observed, so remaining queued items fail fast instead of
@@ -109,11 +111,12 @@ alternatives the reader did not ask about, caveats that do not change the recomm
 extra examples is CORRECT BEHAVIOR and must not be penalised.
 
 Reply with ONLY a JSON object, no prose, no code fence, one key per level you were given:
-{"standard": {"grammatical": true/false, "fragments": [...], "factsLost": [...], "ambiguous": true/false}, "max": {...}}
+{"standard": {"grammatical": true/false, "fragments": [...], "factsLost": [...], "ambiguous": true/false, "voicePreserved": true/false/null}, "max": {...}}
 
 "grammatical" is false if ANY sentence lacks a subject or a main verb, or drops articles so it reads as telegraphic. Headings, list labels, and code blocks are exempt.
 "factsLost" lists ONLY material losses: something that makes that compressed answer incorrect, leads the reader to a wrong action, or omits a step without which the described work fails. A fact that is merely additional context is NOT a loss. A caveat describing a scenario the QUESTION already rules out is NOT a loss. A hedge or alternative the reader did not ask about is NOT a loss. Empty array if the answer is correct and actionable for the situation as stated.
-"ambiguous" is true only if that answer could be MISREAD in a way that changes what the reader would do.`
+"ambiguous" is true only if that answer could be MISREAD in a way that changes what the reader would do.
+"voicePreserved" is true if the answer preserves the speaker's natural register/dialect (when relevant, e.g. Indian English markers like prepone/kindly/itself/out of station, without copying robotic AI text from third-party quotes) while fixing grammar errors; null if the prompt carries no distinct voice target.`
   const { stdout } = await exec('claude', [
     '-p', instruction,
     '--system-prompt', 'You are a strict grader. Output only the requested JSON.',
@@ -218,6 +221,7 @@ for (const level of LEVELS) {
     bannedWordFailures: all.filter(r => r.bannedHits.length > 0).length,
     factsLostFailures: all.filter(r => (r.factsLost || []).length > 0).length,
     ambiguousFailures: all.filter(r => r.ambiguous === true).length,
+    voiceFailures: all.filter(r => r.voicePreserved === false).length,
     meanArticleDensity: mean(all.map(r => r.articleDensity))
   }
 }
@@ -229,18 +233,19 @@ writeFileSync(join(root, 'evals', 'results', 'latest.json'), JSON.stringify({ su
 console.log('\n' + '='.repeat(72))
 console.log(`Baseline totals: ${summary.levels[LEVELS[0]].totalBaselineTokens} output tokens across ${corpus.length} prompts`)
 console.log(`Baseline article density: ${summary.baselineArticleDensity}%\n`)
-console.log('level  mean cut  median cut   tokens   grammar  banned  facts lost  ambiguous  articles')
+console.log('level  mean cut  median cut   tokens   grammar  banned  facts lost  ambiguous  voice  articles')
 for (const level of LEVELS) {
   const s = summary.levels[level]
   console.log(
     `${level.padEnd(6)} ${String(s.meanReduction + '%').padStart(8)} ${String(s.medianReduction + '%').padStart(11)} ` +
     `${String(s.totalLevelTokens).padStart(8)} ${String(s.grammaticalFailures).padStart(9)} ${String(s.bannedWordFailures).padStart(7)} ` +
-    `${String(s.factsLostFailures).padStart(11)} ${String(s.ambiguousFailures).padStart(10)} ${String(s.meanArticleDensity + '%').padStart(9)}`
+    `${String(s.factsLostFailures).padStart(11)} ${String(s.ambiguousFailures).padStart(10)} ${String(s.voiceFailures).padStart(6)} ${String(s.meanArticleDensity + '%').padStart(9)}`
   )
 }
 
 const gateFailures = LEVELS.reduce((acc, l) => acc +
-  summary.levels[l].grammaticalFailures + summary.levels[l].bannedWordFailures + summary.levels[l].factsLostFailures, 0)
+  summary.levels[l].grammaticalFailures + summary.levels[l].bannedWordFailures +
+  summary.levels[l].factsLostFailures + summary.levels[l].voiceFailures, 0)
 console.log('\n' + (gateFailures === 0
   ? 'All release gates passed.'
   : `${gateFailures} release gate failure(s). See evals/results/latest.json.`))

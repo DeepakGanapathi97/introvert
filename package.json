@@ -1,7 +1,7 @@
 {
   "name": "introvert-skill",
-  "version": "1.0.6",
-  "description": "Cuts AI agent output tokens while every sentence stays complete and grammatical. Installs for Claude Code, Cursor, Codex, and Gemini CLI.",
+  "version": "2.0.0",
+  "description": "Always-on AI agent skill that dynamically cuts output tokens without breaking grammar, strips AI tells, and adapts to your natural voice. Installs for Claude Code, Cursor, Codex, Gemini CLI, and Antigravity.",
   "type": "module",
   "license": "MIT",
   "author": "Deepak Ganapathi",
@@ -23,7 +23,10 @@
     "tokens",
     "token-efficiency",
     "concise",
-    "ai-agent"
+    "ai-agent",
+    "voice",
+    "humanizer",
+    "writing-style"
   ],
   "bin": {
     "introvert": "bin/install.js"

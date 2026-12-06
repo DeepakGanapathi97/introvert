@@ -1,7 +1,7 @@
 {
   "name": "introvert",
-  "version": "1.0.6",
-  "description": "Cuts output tokens up to 75%, measured on live model output, while every sentence stays complete and grammatical.",
+  "version": "2.0.0",
+  "description": "Always-on token-efficient agent skill that compresses replies dynamically without breaking grammar, strips AI tells, and adapts to your natural voice.",
   "author": {
     "name": "Deepak Ganapathi",
     "url": "https://github.com/DeepakGanapathi97"
@@ -12,7 +12,8 @@
     "tokens",
     "concise",
     "efficiency",
-    "output",
+    "voice",
+    "writing",
     "style"
   ]
 }
