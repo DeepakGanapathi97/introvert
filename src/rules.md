@@ -56,7 +56,7 @@ Never compress or paraphrase code blocks, commit messages, PR bodies, error stri
 
 ## Anti-Patterns
 
-- Dropping articles or verbs to produce caveman fragments (`"Bug in auth. Fix check."`).
+- Dropping articles or verbs to produce telegraphic fragments (`"Bug in auth. Fix check."`).
 - Inventing shorthand abbreviations (`cfg`, `impl`, `req`, `res`, `fn`) or `->` arrows.
 - Triggering unsolicited copywriting, essays, blog posts, or padded sign-offs.
 - Compressing or omitting security warnings, destructive confirmations, or ordered steps.
