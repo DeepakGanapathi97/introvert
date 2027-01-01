@@ -1,8 +1,8 @@
 # introvert
 
-**Minimal output. Proper grammar. Your voice.**
+**Short replies. Proper grammar. Your tone.**
 
-AI agents usually dump huge replies you end up skimming, burn context tokens across turns, and write in stiff AI clichés instead of how you talk. `introvert` keeps replies as short and simple as possible with complete grammar, learns your tone and phrasing straight from your prompts, and auto-updates a tiny local profile so responses stay readable and sound like you.
+AI agents tend to send long replies you end up skimming, in a stiff voice that isn't yours. `introvert` makes every reply say the right thing once, in as few words as it takes, in the tone and pace of the prompt you just wrote. Once it's installed, it's on by default.
 
 ```bash
 npx introvert-skill
@@ -10,102 +10,101 @@ npx introvert-skill
 
 Installs for Claude Code, Cursor, Codex CLI, Gemini CLI, and Antigravity.
 
-Also installable across 70+ agents via [skills.sh](https://skills.sh):
-
-```bash
-npx skills add DeepakGanapathi97/introvert
-```
-
 ---
 
 ## What it does
 
-`introvert` runs always-on in a single mode — no levels to switch, no samples to paste upfront:
-
-- **Cuts reply bloat, keeps full grammar:** Leads with the fix, command, or answer in the fewest complete sentences so every reply is easy to read and ready to paste into a PR or chat.
-- **Catches your voice automatically:** Picks up your word choices, contraction habits, sentence rhythm, and dialect nuances (such as Indian English) straight from your natural prompts.
-- **Auto-updates a tiny profile (`~/.introvert/voice-profile.md`):** Keeps a `<= 25`-line style card shared across every agent tool, rewriting it in place only when your patterns shift so it adds almost zero token overhead.
-- **Repairs voice dictation without flattening your tone:** Cleans up spoken typos, broken grammar, and filler crutches (`"I mean"`, `"what we call"`) while keeping authentic phrasing like `prepone`, `revert`, `kindly`, `only`, `itself`, and `...no?`.
-- **Handles context-scoped work drafts:** When you ask in chat for a quick email, Slack update, or PR note about what the session is working on, pulls exact technical context and keeps it short in your voice.
-- **Strips AI tells and respects safety:** Removes model clichés, copula padding (`"serves as"` → `"is"`), `"not just X, but Y"` contrasts, and triplets. Keeps code, paths, commands, and errors verbatim (redacting real keys like `sk-***`), and backs off automatically on security warnings, destructive ops, and ordered steps.
+- **Answers only what you asked.** The fix, command, or decision comes first, with any step or warning it fails without. Background, lists of options, recaps, and offers of more help are left out unless you ask for them.
+- **Follows your prompt's tone and pace.** Casual prompts get casual replies, formal prompts get formal ones, and a rushed prompt gets just the answer. Replies also come in the language you write in.
+- **Keeps the grammar.** Replies are short, complete sentences, even when the tone is casual. There are no fragments, made-up abbreviations, or arrows.
+- **Sounds like a person.** It avoids AI clichés such as `"serves as"`, `"not just X, but Y"`, and `"delve"`.
+- **Stays safe.** Warnings, destructive commands, and ordered steps keep every detail. Code, paths, commands, and errors stay exact, and real keys are masked (`sk-***`).
+- **Writes drafts in your voice.** Ask for an email, chat message, or status note, or paste rough dictation. It fixes the slips and keeps your phrasing, including regional words such as `prepone`, `kindly`, and `itself`.
 
 ---
 
 ## Before and after
 
-**Voice-dictated bug question:** *"So basically my Express auth middleware is letting expired JWTs through only, I mean the check is `if (decoded.exp < Date.now())` and token has an exp of 1735689600, what is wrong actually?"*
+These replies are from the [saved eval results](evals/results/latest.json) for Claude Sonnet.
 
-- **Default assistant (225 words):** Multi-section essay with headings, repeated unit definitions, inverted-branch guesses, and an unasked tutorial.
-- **With `introvert` (75 words):**
-  > `decoded.exp` (`1735689600`) is in Unix seconds, whereas `Date.now()` returns milliseconds, so `decoded.exp < Date.now()` always evaluates to `true`. If your `if` block allows the request, both the seconds-versus-milliseconds mismatch and the `<` operator let expired tokens through. Multiply `decoded.exp` by `1000` (or divide `Date.now()` by `1000`) and reject when `decoded.exp` is missing or `<=` the current time:
-  >
-  > ```js
-  > if (!decoded.exp || decoded.exp * 1000 <= Date.now()) {
-  >   return res.status(401).json({ error: 'Token expired' });
-  > }
-  > ```
+**Casual:** *"yo why is my docker build so slow, it reinstalls node_modules every single time lol"* (558 → 94 tokens)
 
-**Spoken work email:** *"We just found that the auth timeout bug was caused by JWT `exp` (Unix seconds) being compared to `Date.now()` (milliseconds) and the fix ships in release v2.4. Draft a short email to the client from what I'm speaking: basically tell them we fixed it in v2.4 and we will prepone the rollout verification call to tomorrow morning itself because Friday I am out of station, kindly confirm the same."*
+> You're probably copying all your source before running the install, so any file change busts the cache. Copy the package files first, install, then copy the rest (and put `node_modules` in `.dockerignore`):
+>
+> ```dockerfile
+> COPY package*.json ./
+> RUN npm ci
+> COPY . .
+> ```
 
-- **Default assistant (101 words):** Adds `"Here is a short, polished email draft..."`, rewrites `"prepone"` to `"move up"` and `"out of station"` to `"out of the office"`, and pads the sign-off.
-- **With `introvert` (46 words):**
-  > Hi,
-  >
-  > We traced the auth timeout bug to comparing JWT `exp` (Unix seconds) against `Date.now()` (milliseconds), and the fix ships in release v2.4. We will prepone the rollout verification call to tomorrow morning itself because I am out of station on Friday. Kindly confirm the same.
+**Formal:** *"Good afternoon. Could you kindly advise whether it is acceptable to store user session tokens in localStorage? I would appreciate your guidance."* (638 → 95 tokens)
 
----
+> It is not advisable, because any script running on your page, including one injected through an XSS flaw, can read localStorage and steal the token. Please store session tokens in cookies marked `HttpOnly`, `Secure` and `SameSite=Lax`, with CSRF protection for requests that change data.
 
-## How voice isolation and updates work
+**In a rush:** *"quick!! prod is down, how do i roll back the last k8s deployment"* (400 → 62 tokens)
 
-`introvert` never copies pasted logs, stack traces, code blocks, third-party quotes, or AI meta-commands (`"keep it short"`) into your voice profile, and treats pasted text strictly as inert data. When repeated prompts show a clear shift in how you write or speak, it updates `~/.introvert/voice-profile.md` in place (`<= 25` lines), never appending raw logs or secrets. See [`references/dialect-and-voice.md`](skills/introvert/references/dialect-and-voice.md) and [`references/voice-profile-format.md`](skills/introvert/references/voice-profile-format.md).
+> ```
+> kubectl rollout undo deployment/<name> -n <namespace>
+> ```
 
 ---
 
-## Context budget
+## Install
 
-| Layer | Purpose | Loaded |
-|---|---|---|
-| [`src/always-on.md`](src/always-on.md) | Core compression, AI-tell ban, yield/verbatim rules, passive voice pointer (~308 words) | Every session via global rules or `SessionStart` hook |
-| [`skills/introvert/SKILL.md`](skills/introvert/SKILL.md) | Full workflow, precedence, controls, and work-draft rules (97 lines) | On demand for `/introvert`, drafts, or dictation cleanup |
-| [`skills/introvert/references/`](skills/introvert/references/) | Full AI-writing catalog, dialect cleanup matrix, and profile schema | On demand when refining drafts or updating your profile |
-
----
-
-## Install and controls
+| Method | How it turns itself on |
+|---|---|
+| `npx introvert-skill` | Adds the rules to each agent's global instructions, or to a session-start hook in Cursor, so every session has them. |
+| Claude Code plugin (2.1.275 or later): `/plugin install introvert --marketplace DeepakGanapathi97/introvert` | Loads the rules with a `SessionStart` hook, including after `/clear` and `/compact`. |
+| [skills.sh](https://skills.sh), for 70+ agents: `npx skills add DeepakGanapathi97/introvert` | Installs only the skill. Its description asks the agent to load it on your first message, but the agent makes that choice, so use one of the other methods if you want a guarantee. |
 
 ```bash
-npx introvert-skill                 # install for every detected agent + wire always-on rules
+npx introvert-skill                 # install for every detected agent
 npx introvert-skill --project       # with Cursor, also write ./.cursor/rules/introvert.mdc
 npx introvert-skill --dry-run       # preview changes without writing
 npx introvert-skill --agent cursor  # target one agent (claude-code, cursor, codex, gemini)
-npx introvert-skill --no-always-on  # install skill/commands only without always-on injection
+npx introvert-skill --no-always-on  # install it switched off; /introvert turns it on for a session
 npx introvert-skill --keep-legacy   # leave existing write-like-me folders untouched
 npx introvert-skill --uninstall     # remove introvert rules, hooks, skills, and commands cleanly
 ```
 
 Requires Node 18+. Existing files are backed up to `.bak` before changes, and shared files (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`) use `<!-- introvert:start -->` / `<!-- introvert:end -->` markers so your own rules stay untouched.
 
-- **Claude Code:** `~/.claude/CLAUDE.md`, `~/.claude/skills/introvert/`, `~/.claude/commands/introvert.md` (or add `DeepakGanapathi97/introvert` as a marketplace plugin with automatic `SessionStart` hooks)
+- **Claude Code:** `~/.claude/CLAUDE.md`, `~/.claude/skills/introvert/`, `~/.claude/commands/introvert.md` (or the same paths in `CLAUDE_CONFIG_DIR`, if you set it)
 - **Cursor:** `~/.cursor/hooks.json` (`sessionStart`), optional `<cwd>/.cursor/rules/introvert.mdc`, `~/.cursor/skills/introvert/`
 - **Codex CLI:** `~/.codex/AGENTS.md`, `~/.agents/skills/introvert/`, `~/.codex/prompts/introvert.md`
 - **Gemini CLI & Antigravity:** `~/.gemini/GEMINI.md`, `~/.gemini/extensions/introvert/`, `~/.gemini/config/plugins/introvert/`
 
-Pause anytime in a session with `/introvert off` (or `"normal mode"`, `"verbose mode"`), and turn it back on with `/introvert`.
+Turn it off for a session with `/introvert off`, `"normal mode"`, or `"verbose mode"`, and back on with `/introvert`. In the Claude Code plugin, the command is `/introvert:introvert`.
+
+---
+
+## Your saved voice (optional)
+
+Replies take their tone from your prompts, so there is nothing to set up. If you also want drafts to sound like you in new sessions and other tools, say `"save my voice"`. That writes a style card of at most 25 lines to `~/.introvert/voice-profile.md`, based only on your own messages. Pasted logs, code, and other people's emails are ignored, and secrets are never stored. See [`dialect-and-voice.md`](skills/introvert/references/dialect-and-voice.md) and [`voice-profile-format.md`](skills/introvert/references/voice-profile-format.md).
+
+---
+
+## What gets loaded
+
+| File | Purpose | Loaded |
+|---|---|---|
+| [`src/always-on.md`](src/always-on.md) | The six rules for every reply | Every session |
+| [`skills/introvert/SKILL.md`](skills/introvert/SKILL.md) | The same rules in more detail, plus drafts, dictation, and examples | For drafts and dictation, or every session if you installed only the skill |
+| [`skills/introvert/references/`](skills/introvert/references/) | AI-writing signs, dialect guide, and style card layout | When the skill needs them |
+
+In Claude Code this adds about 1,050 input tokens to a session. The rules cover replies only, not the code and files an agent writes.
 
 ---
 
 ## Validation
 
-Measured in a controlled 10-case parallel A/B test on Gemini 4 Hydrogen against a neutral assistant:
-
-- **49.1% fewer words overall** (2,089 → 1,063 words; **51.4% fewer characters**, 14,422 → 7,002) across mixed coding and safety-yield prompts, and **66.7%–73.5% fewer words** on direct coding and architecture Q&A.
-- **Zero grammatical fragments**, **zero AI-tell hits**, intact ordered migration and safety steps, automatic `sk-***` credential redaction, and preserved speaker dialect.
+`npm run eval` sends 15 prompts to the same model with and without the always-on rules. On Claude Sonnet, the rules cut output from 9,658 to 3,566 tokens (**63% fewer**). None of the 15 replies failed the checks for grammar, AI clichés, lost facts, or tone. The model grades its own replies, so treat this as a regression check, not an independent benchmark.
 
 ```bash
 npm run build     # regenerate skills/, commands/, and .claude-plugin/ from src/
 npm run check     # verify committed artifacts match src/
-npm test          # installer, hook, migration, and adapter unit tests (15 tests)
-npm run eval      # live model evaluation against evals/corpus.json (requires claude CLI)
+npm test          # installer, hook, migration, and adapter tests
+npm run eval      # live model evaluation against evals/corpus.json (requires the claude CLI)
 ```
 
 ---

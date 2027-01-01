@@ -1,7 +1,7 @@
 {
   "name": "introvert-skill",
   "version": "2.1.0",
-  "description": "Always-on AI agent skill for maximum grammatical compression, zero AI tells, and passive user voice matching. Installs for Claude Code, Cursor, Codex, Gemini CLI, and Antigravity.",
+  "description": "Keeps every AI agent reply short, precise and human, in the tone of the user's own prompts. Always on once installed. Works with Claude Code, Cursor, Codex, Gemini CLI, and Antigravity.",
   "type": "module",
   "license": "MIT",
   "author": "Deepak Ganapathi",

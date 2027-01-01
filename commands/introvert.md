@@ -1,13 +1,13 @@
 ---
 name: introvert
 description: >-
-  Toggle always-on introvert compression. Usage: /introvert [off]. Always-on agent skill for maximum
-  grammatical compression, zero AI tells, and passive user voice matching.
+  Turn introvert on or off. Usage: /introvert [off]. Keeps every reply short, precise and human, in
+  the tone of the user's own prompts. Always on once installed.
 ---
 
 # /introvert
 
 Input argument: `$ARGUMENTS`
 
-- If `$ARGUMENTS` is `off`, suspend introvert compression for the rest of this session and reply `Introvert mode off.`
-- Otherwise, apply the `introvert` skill at maximum grammatical compression for the rest of this session. If no task was provided alongside `/introvert`, reply `Introvert mode on.`
+- If `$ARGUMENTS` is `off`, stop applying introvert for the rest of this session and reply `Introvert mode off.`
+- Otherwise, apply the `introvert` skill to every reply for the rest of this session. If no task was provided alongside `/introvert`, reply `Introvert mode on.`

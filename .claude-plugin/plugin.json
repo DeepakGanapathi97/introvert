@@ -1,7 +1,7 @@
 {
   "name": "introvert",
   "version": "2.1.0",
-  "description": "Always-on agent skill for maximum grammatical compression, zero AI tells, and passive user voice matching.",
+  "description": "Keeps every reply short, precise and human, in the tone of the user's own prompts. Always on once installed.",
   "author": {
     "name": "Deepak Ganapathi",
     "url": "https://github.com/DeepakGanapathi97"
