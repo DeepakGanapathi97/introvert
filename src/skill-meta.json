@@ -1,8 +1,9 @@
 {
   "name": "introvert",
   "version": "2.1.0",
-  "summary": "Always-on agent skill for maximum grammatical compression, zero AI tells, and passive user voice matching.",
-  "description": "Always-on output-first skill for AI coding and work agents. Delivers answers, actions, and decisive facts in the fewest complete grammatical sentences without AI clichés, repairs broken grammar or dictation typos, and passively matches the user's natural vocabulary, contractions, and dialect via a tiny local profile. Use when always-on rules or /introvert are active, when the user asks to talk less, use fewer tokens, stop rambling, be minimal, enter introvert or quiet mode, clean up spoken dictation, or draft a short context-preserving work email or status note from session context. Do not use for creative writing, essays, marketing copy, or long-form blog posts.",
+  "summary": "Keeps every reply short, precise and human, in the tone of the user's own prompts. Always on once installed.",
+  "description": "Use on every reply in every conversation: load it before answering the user's first message, whatever the topic, without being asked. Keeps replies short, precise and complete: only what the user asked for, in full sentences, in the same tone and language they write in, and free of AI clichés. Also use it to draft a short work email, chat message or status note in the user's own voice, to clean up spoken dictation, and when the user says save my voice, talk less, be minimal, fewer tokens, stop rambling, introvert mode or quiet mode. Skip loading it for ordinary replies if introvert's always-on rules are already in context. Don't apply it to essays, creative writing, marketing copy or long-form posts.",
+  "onRequestDescription": "Keeps replies short, precise and complete: only what the user asked for, in full sentences, in the same tone and language they write in, and free of AI clichés. Use when the user runs /introvert or says save my voice, talk less, be minimal, fewer tokens, stop rambling, introvert mode or quiet mode, and to draft a short work email, chat message or status note in the user's own voice or clean up spoken dictation. Don't use it for essays, creative writing, marketing copy or long-form posts.",
   "triggers": [
     "introvert mode",
     "quiet mode",

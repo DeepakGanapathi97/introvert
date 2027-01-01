@@ -23,7 +23,7 @@ const cwd = process.cwd()
 const adapters = createAdapters(home, cwd)
 
 const HELP = `
-introvert — always-on maximum grammatical compression + passive user voice matching
+introvert — short, precise, human replies in the tone of your own prompts, always on
 
 Usage:
   npx introvert-skill [options]
@@ -221,7 +221,8 @@ function writeCursorHook (filePath, command) {
   if (config.version === undefined) config.version = 1
   const currentList = Array.isArray(config.hooks.sessionStart) ? config.hooks.sessionStart : []
   const filtered = currentList.filter(e => !(e && typeof e.command === 'string' && INTROVERT_CURSOR_HOOK.test(e.command)))
-  const nextList = [...filtered, { command, timeout: 5 }]
+  // A hook that overruns its limit is dropped without a warning, so leave room for a busy machine.
+  const nextList = [...filtered, { command, timeout: 30 }]
   const nextConfig = { ...config, hooks: { ...config.hooks, sessionStart: nextList } }
   const nextContent = JSON.stringify(nextConfig, null, 2) + '\n'
   if (opts.dryRun) {
@@ -298,9 +299,13 @@ if (!opts.uninstall) {
 
 const expectedRefNames = new Set(references.map(r => r.name))
 
+// The default description asks agents to load the skill on every reply. That is the fallback when the
+// always-on rules don't reach a session, so only --no-always-on replaces it.
+const skillMeta = opts.noAlwaysOn ? { ...meta, description: meta.onRequestDescription } : meta
+
 for (const agent of targets) {
   const files = agent.files({
-    meta,
+    meta: skillMeta,
     rules,
     alwaysOn,
     references,

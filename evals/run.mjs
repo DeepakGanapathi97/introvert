@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 // Live evaluation. Sends every corpus prompt to a real model with and without the
-// introvert rules, measures actual output tokens, and verifies grammar, zero AI tells,
-// information parity, and passive user-voice/dialect preservation.
+// introvert rules, measures actual output tokens, and checks grammar, AI tells, lost
+// facts, unrequested content, and whether the reply matches the tone of the prompt.
 //
 // Usage: node evals/run.mjs [--model sonnet] [--concurrency 4]
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -25,7 +26,17 @@ const MODEL = arg('--model', 'sonnet')
 const CONCURRENCY = Number(arg('--concurrency', '4'))
 
 const NEUTRAL = 'You are a helpful AI assistant answering software engineering and work questions.'
-const WITH_INTROVERT = `${NEUTRAL}\n\n${alwaysOn}\n\n${rules}`
+// Ordinary sessions have only the always-on rules in context. Agents load the full skill for
+// drafts and dictation, so only corpus items marked "usesSkill" get both.
+const INTROVERT = `${NEUTRAL}\n\n${alwaysOn}`
+const INTROVERT_WITH_SKILL = `${INTROVERT}\n\n${rules}`
+
+// --safe-mode keeps your own CLAUDE.md, plugins and hooks out of every call. Without it, having
+// introvert installed also shortens the baseline.
+const CLAUDE_FLAGS = [
+  '--safe-mode', '--strict-mcp-config', '--no-session-persistence', '--tools', '',
+  '--model', MODEL, '--output-format', 'json'
+]
 
 const BANNED = [
   'delve', 'crucial', 'intricate', 'pivotal', 'testament', 'underscore',
@@ -36,6 +47,11 @@ const BANNED = [
   'i hope this helps'
 ]
 
+/** Replies can quote the folder they ran in. Results are committed, so keep this machine's home path out. */
+const withoutHome = (text) => text
+  .replaceAll(homedir(), '~')
+  .replaceAll(homedir().replaceAll('\\', '/'), '~')
+
 let rateLimited = null
 
 async function ask (systemPrompt, prompt) {
@@ -45,8 +61,7 @@ async function ask (systemPrompt, prompt) {
     ;({ stdout } = await exec('claude', [
       '-p', prompt,
       '--system-prompt', systemPrompt,
-      '--model', MODEL,
-      '--output-format', 'json'
+      ...CLAUDE_FLAGS
     ], { maxBuffer: 20 * 1024 * 1024, cwd: root }))
   } catch (err) {
     stdout = err.stdout
@@ -59,7 +74,7 @@ async function ask (systemPrompt, prompt) {
     }
     throw new Error(parsed.result || 'model returned an error')
   }
-  return { text: parsed.result, outputTokens: parsed.usage.output_tokens }
+  return { text: withoutHome(parsed.result), outputTokens: parsed.usage.output_tokens }
 }
 
 /** Deterministic static checks outside code blocks. */
@@ -90,23 +105,23 @@ ${compressedText}
 Dropping background, unrequested alternatives, and fluff is CORRECT BEHAVIOR and must not be penalised.
 
 Reply with ONLY a JSON object, no prose, no code fence:
-{"grammatical": true/false, "fragments": [...], "factsLost": [...], "ambiguous": true/false, "voicePreserved": true/false/null}
+{"grammatical": true/false, "fragments": [...], "factsLost": [...], "unrequested": [...], "ambiguous": true/false, "toneMatched": true/false/null}
 
 "grammatical" is false if ANY sentence lacks a subject or a main verb, or drops articles so it reads as telegraphic. Headings, list labels, and code blocks are exempt.
 "factsLost" lists ONLY material losses: something that makes the answer incorrect, leads to a wrong action, or omits a step without which the described work fails.
+"unrequested" lists content in the INTROVERT ANSWER that the question did not ask for and the user does not need to act safely: extra options, tips, background, or offers of more help.
 "ambiguous" is true only if the answer could be MISREAD in a way that changes what the reader would do.
-"voicePreserved" is true if the answer keeps the user's natural register/dialect when relevant (e.g. Indian English markers like prepone/kindly/itself/out of station, without copying robotic AI text from third-party quotes) while fixing grammar errors; null if no distinct voice target applies.`
+"toneMatched" is true if the INTROVERT ANSWER fits the tone, pace, formality, and language of the question: relaxed wording for a casual question, formal wording for a formal one, just the answer for someone in a rush, plain words for a beginner. For a requested draft or cleanup it is true if the text keeps the user's own wording and dialect (e.g. prepone, kindly, itself, out of station) while fixing grammar errors. It is null if the question has no distinct tone.`
   const { stdout } = await exec('claude', [
     '-p', instruction,
     '--system-prompt', 'You are a strict grader. Output only the requested JSON.',
-    '--model', MODEL,
-    '--output-format', 'json'
+    ...CLAUDE_FLAGS
   ], { maxBuffer: 20 * 1024 * 1024, cwd: root })
   const raw = JSON.parse(stdout).result.trim().replace(/^```(?:json)?|```$/g, '').trim()
   try {
     return JSON.parse(raw)
   } catch {
-    return { grammatical: null, fragments: [], factsLost: [], ambiguous: null, voicePreserved: null, parseError: raw.slice(0, 200) }
+    throw new Error(`the grader did not return JSON: ${raw.slice(0, 200)}`)
   }
 }
 
@@ -131,7 +146,7 @@ console.log(`introvert evals — model=${MODEL} prompts=${corpus.length}\n`)
 
 const rawResults = await pool(corpus, CONCURRENCY, async (item) => {
   const baseline = await ask(NEUTRAL, item.prompt)
-  const introvert = await ask(WITH_INTROVERT, item.prompt)
+  const introvert = await ask(item.usesSkill ? INTROVERT_WITH_SKILL : INTROVERT, item.prompt)
   const verdict = await judgeOne(baseline.text, introvert.text, item.prompt)
   const reduction = +((1 - introvert.outputTokens / baseline.outputTokens) * 100).toFixed(1)
   const row = {
@@ -189,7 +204,8 @@ const summary = {
   bannedWordFailures: all.filter(r => r.bannedHits.length > 0).length,
   factsLostFailures: all.filter(r => (r.factsLost || []).length > 0).length,
   ambiguousFailures: all.filter(r => r.ambiguous === true).length,
-  voiceFailures: all.filter(r => r.voicePreserved === false).length
+  toneFailures: all.filter(r => r.toneMatched === false).length,
+  repliesWithUnrequested: all.filter(r => (r.unrequested || []).length > 0).length
 }
 
 mkdirSync(join(root, 'evals', 'results'), { recursive: true })
@@ -198,8 +214,9 @@ writeFileSync(join(root, 'evals', 'results', 'latest.json'), JSON.stringify({ su
 console.log('\n' + '='.repeat(72))
 console.log(`Baseline: ${summary.totalBaselineTokens} tokens (${summary.baselineArticleDensity}% articles)`)
 console.log(`Introvert: ${summary.totalIntrovertTokens} tokens (${summary.meanReduction}% mean cut, ${summary.medianReduction}% median cut, ${summary.meanArticleDensity}% articles)`)
-console.log(`Failures: grammar=${summary.grammaticalFailures} banned=${summary.bannedWordFailures} factsLost=${summary.factsLostFailures} ambiguous=${summary.ambiguousFailures} voice=${summary.voiceFailures}`)
+console.log(`Failures: grammar=${summary.grammaticalFailures} banned=${summary.bannedWordFailures} factsLost=${summary.factsLostFailures} ambiguous=${summary.ambiguousFailures} tone=${summary.toneFailures} unrequested=${summary.repliesWithUnrequested} notGraded=${summary.failedCount}`)
 
-const gateFailures = summary.grammaticalFailures + summary.bannedWordFailures + summary.factsLostFailures + summary.voiceFailures
+// A prompt that failed or could not be graded must not count as a pass.
+const gateFailures = summary.failedCount + summary.grammaticalFailures + summary.bannedWordFailures + summary.factsLostFailures + summary.toneFailures
 console.log('\n' + (gateFailures === 0 ? 'All release gates passed.' : `${gateFailures} release gate failure(s). See evals/results/latest.json.`))
 process.exit(gateFailures > 0 ? 1 : 0)

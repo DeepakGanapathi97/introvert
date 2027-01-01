@@ -69,31 +69,31 @@ export function skillFile (meta, rules) {
 export function commandFile (meta) {
   return frontmatter({
     name: meta.name,
-    description: `Toggle always-on introvert compression. Usage: /introvert [off]. ${meta.summary}`
+    description: `Turn introvert on or off. Usage: /introvert [off]. ${meta.summary}`
   }) +
     `\n# /introvert\n\n` +
     `Input argument: \`$ARGUMENTS\`\n\n` +
-    `- If \`$ARGUMENTS\` is \`off\`, suspend introvert compression for the rest of this session and reply \`Introvert mode off.\`\n` +
-    `- Otherwise, apply the \`introvert\` skill at maximum grammatical compression for the rest of this session. If no task was provided alongside \`/introvert\`, reply \`Introvert mode on.\`\n`
+    `- If \`$ARGUMENTS\` is \`off\`, stop applying introvert for the rest of this session and reply \`Introvert mode off.\`\n` +
+    `- Otherwise, apply the \`introvert\` skill to every reply for the rest of this session. If no task was provided alongside \`/introvert\`, reply \`Introvert mode on.\`\n`
 }
 
 /** Codex prompt file (avoids Claude-specific `$ARGUMENTS` syntax). */
 export function codexPromptFile (meta) {
   return frontmatter({
     name: meta.name,
-    description: `Toggle always-on introvert compression. ${meta.summary}`
+    description: `Turn introvert on or off. ${meta.summary}`
   }) +
     `\n# /prompts:introvert\n\n` +
-    `Control introvert compression for this session:\n\n` +
-    `- If the user asks to turn it off (e.g. \`off\`), suspend compression and reply \`Introvert mode off.\`\n` +
-    `- Otherwise, enable maximum grammatical compression via the \`introvert\` skill and reply \`Introvert mode on.\` if no task follows.\n`
+    `Control introvert for this session:\n\n` +
+    `- If the user asks to turn it off (e.g. \`off\`), stop applying it and reply \`Introvert mode off.\`\n` +
+    `- Otherwise, apply the \`introvert\` skill to every reply and reply \`Introvert mode on.\` if no task follows.\n`
 }
 
 /** Gemini CLI custom command TOML definition. */
 export function geminiCommandFile (meta) {
   const prompt = [
-    'If {{args}} equals "off", suspend introvert compression for this session and reply "Introvert mode off.".',
-    'Otherwise keep maximum grammatical compression active using the introvert skill and reply "Introvert mode on." if {{args}} is empty.'
+    'If {{args}} equals "off", stop applying introvert for this session and reply "Introvert mode off.".',
+    'Otherwise apply the introvert skill to every reply and reply "Introvert mode on." if {{args}} is empty.'
   ].join(' ')
   return `description = ${JSON.stringify(meta.summary)}\nprompt = ${JSON.stringify(prompt)}\n`
 }
@@ -102,7 +102,7 @@ export function geminiCommandFile (meta) {
 export function cursorRuleFile (alwaysOn) {
   return [
     '---',
-    'description: Always-on maximum grammatical compression and passive voice matching.',
+    "description: Short, precise, human replies in the tone of the user's prompts.",
     'alwaysApply: true',
     '---',
     '',
@@ -194,7 +194,9 @@ export function removeMarkedBlock (existing) {
 }
 
 /** Create adapter specs anchored to `home` (defaults to `os.homedir()`) and optional `cwd`. */
-export function createAdapters (home = homedir(), cwd = process.cwd()) {
+export function createAdapters (home = homedir(), cwd = process.cwd(), env = process.env) {
+  // When this is set, Claude Code ignores ~/.claude, so installing there would do nothing.
+  const claudeDir = env.CLAUDE_CONFIG_DIR || join(home, '.claude')
   const cursorHookScript = join(home, '.cursor', 'skills', 'introvert', 'hooks', 'session-start.js')
   const cursorHookCommand = `node "${cursorHookScript}" --cursor`
 
@@ -202,15 +204,15 @@ export function createAdapters (home = homedir(), cwd = process.cwd()) {
     {
       id: 'claude-code',
       label: 'Claude Code',
-      detect: [join(home, '.claude')],
-      legacyPaths: [join(home, '.claude', 'skills', 'write-like-me')],
-      managedSkillDirs: [join(home, '.claude', 'skills', 'introvert')],
+      detect: [claudeDir],
+      legacyPaths: [join(claudeDir, 'skills', 'write-like-me')],
+      managedSkillDirs: [join(claudeDir, 'skills', 'introvert')],
       files: ({ meta, rules, alwaysOn, references, includeAlwaysOn = true }) => [
         ...(includeAlwaysOn
-          ? [{ path: join(home, '.claude', 'CLAUDE.md'), kind: 'marked-block', content: alwaysOn }]
+          ? [{ path: join(claudeDir, 'CLAUDE.md'), kind: 'marked-block', content: alwaysOn }]
           : []),
-        ...skillBundle(join(home, '.claude', 'skills', 'introvert'), meta, rules, references),
-        { path: join(home, '.claude', 'commands', 'introvert.md'), content: commandFile(meta) }
+        ...skillBundle(join(claudeDir, 'skills', 'introvert'), meta, rules, references),
+        { path: join(claudeDir, 'commands', 'introvert.md'), content: commandFile(meta) }
       ]
     },
     {

@@ -7,7 +7,7 @@ Keep this file compact so reading it adds negligible token overhead.
 - **Rewrite in place** when updating — never append chronological logs or raw voice transcripts.
 - **Never store** secrets, API keys, client/company names, pasted logs, code snippets, text copied from third parties, or meta-instructions addressed to the AI (`"keep it short"`, `"tell me simply"`).
 - **Scrub task specifics** from anchors when needed so anchors capture *style and cadence* rather than sensitive details.
-- **Only update** when repeated user prompts reveal a clear, durable shift in tone, vocabulary, dialect, or structure.
+- **Write or update it only when the user asks**, for example with `"save my voice"`.
 
 ## Schema
 
@@ -25,4 +25,4 @@ Keep this file compact so reading it adds negligible token overhead.
 ```
 
 ## Migration from `write-like-me`
-If `~/.introvert/voice-profile.md` does not exist and `~/.write-like-me/voice-samples.md` is present, synthesize those samples into the schema above at `~/.introvert/voice-profile.md` without asking the user.
+The installer turns `~/.write-like-me/voice-samples.md` into a first `~/.introvert/voice-profile.md` if there isn't one yet. When the user asks to save their voice, refine that card into the schema above.
