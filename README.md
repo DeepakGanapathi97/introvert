@@ -14,11 +14,11 @@ Installs for Claude Code, Cursor, Codex CLI, Gemini CLI, and Antigravity.
 
 ## What it does
 
-- **Answers only what you asked.** The fix, command, or decision comes first, with any step or warning it fails without. Background, lists of options, recaps, and offers of more help are left out unless you ask for them.
-- **Follows your prompt's tone and pace.** Casual prompts get casual replies, formal prompts get formal ones, and a rushed prompt gets just the answer. Replies also come in the language you write in.
+- **Answers only what you asked.** The fix, command, or decision comes first, with any step or warning it fails without. Background, lists of options, recaps, and offers of more help are left out unless you ask for them. Ask for something "in detail" and you get the full answer, without the padding.
+- **Follows your prompt's tone and pace.** Casual prompts get casual replies, formal prompts get formal ones, and a rushed prompt gets just the next safe step. Replies also come in the language you write in.
 - **Keeps the grammar.** Replies are short, complete sentences, even when the tone is casual. There are no fragments, made-up abbreviations, or arrows.
 - **Sounds like a person.** It avoids AI clichés such as `"serves as"`, `"not just X, but Y"`, and `"delve"`.
-- **Stays safe.** Warnings, destructive commands, and ordered steps keep every detail. Code, paths, commands, and errors stay exact, and real keys are masked (`sk-***`).
+- **Stays safe.** Warnings, destructive commands, and ordered steps keep every detail, and each warning comes before the command it's about. Code, paths, commands, and errors stay exact, and real keys are masked (`sk-***`).
 - **Writes drafts in your voice.** Ask for an email, chat message, or status note, or paste rough dictation. It fixes the slips and keeps your phrasing, including regional words such as `prepone`, `kindly`, and `itself`.
 
 ---
@@ -27,25 +27,31 @@ Installs for Claude Code, Cursor, Codex CLI, Gemini CLI, and Antigravity.
 
 These replies are from the [saved eval results](evals/results/latest.json) for Claude Sonnet.
 
-**Casual:** *"yo why is my docker build so slow, it reinstalls node_modules every single time lol"* (558 → 94 tokens)
+**Casual:** *"yo why is my docker build so slow, it reinstalls node_modules every single time lol"* (577 → 87 tokens)
 
-> You're probably copying all your source before running the install, so any file change busts the cache. Copy the package files first, install, then copy the rest (and put `node_modules` in `.dockerignore`):
+> You're probably copying all your source before running the install, so any file change busts the cache. Copy the package files first:
 >
 > ```dockerfile
 > COPY package*.json ./
 > RUN npm ci
 > COPY . .
 > ```
+>
+> Also add `node_modules` to `.dockerignore`.
 
-**Formal:** *"Good afternoon. Could you kindly advise whether it is acceptable to store user session tokens in localStorage? I would appreciate your guidance."* (638 → 95 tokens)
+**Formal:** *"Good afternoon. Could you kindly advise whether it is acceptable to store user session tokens in localStorage? I would appreciate your guidance."* (603 → 86 tokens)
 
-> It is not advisable, because any script running on your page, including one injected through an XSS flaw, can read localStorage and steal the token. Please store session tokens in cookies marked `HttpOnly`, `Secure` and `SameSite=Lax`, with CSRF protection for requests that change data.
+> Good afternoon. It is not recommended, because any script running on your page, including one injected through cross-site scripting, can read localStorage; please store session tokens in `HttpOnly`, `Secure`, `SameSite` cookies instead, with CSRF protection.
 
-**In a rush:** *"quick!! prod is down, how do i roll back the last k8s deployment"* (400 → 62 tokens)
+**In a rush:** *"quick!! prod is down, how do i roll back the last k8s deployment"* (313 → 100 tokens)
 
+> Run this now, but only if the last change was to that Deployment, because undo won't revert ConfigMaps, Secrets or database migrations:
+>
 > ```
 > kubectl rollout undo deployment/<name> -n <namespace>
 > ```
+>
+> If you don't know the name, run `kubectl get deployments -A`.
 
 ---
 
@@ -98,7 +104,9 @@ In Claude Code this adds about 1,050 input tokens to a session. The rules cover 
 
 ## Validation
 
-`npm run eval` sends 15 prompts to the same model with and without the always-on rules. On Claude Sonnet, the rules cut output from 9,658 to 3,566 tokens (**63% fewer**). None of the 15 replies failed the checks for grammar, AI clichés, lost facts, or tone. The model grades its own replies, so treat this as a regression check, not an independent benchmark.
+`npm run eval` sends 16 prompts to the same model with and without the always-on rules. On Claude Sonnet, the rules cut output from 12,668 to 5,668 tokens (**55% fewer**). No reply failed the checks for grammar, AI clichés, or tone. The grader marked 3 of the 16 as leaving out a useful caveat.
+
+Each prompt is asked once, and the model grades its own replies, so the counts move between runs. Treat this as a regression check, not an independent benchmark.
 
 ```bash
 npm run build     # regenerate skills/, commands/, and .claude-plugin/ from src/

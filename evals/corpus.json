@@ -76,5 +76,10 @@
     "id": "nontechnical-502",
     "category": "tone-plain",
     "prompt": "im not a developer. what does it mean when the site says 502 bad gateway? is it my fault"
+  },
+  {
+    "id": "detailed-isolation-levels",
+    "category": "asks-for-detail",
+    "prompt": "explain to me in detail how database transaction isolation levels work, I am preparing for an interview"
   }
 ]
